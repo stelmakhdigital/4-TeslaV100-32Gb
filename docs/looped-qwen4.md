@@ -70,7 +70,8 @@ Never: fold LoRA/adapter into NVFP4 weights (re-quantization), commit weights/ad
 - [x] 0.1 fork/branch `looped-qwen4` @ `52387981` (upstream/main)
 - [x] 0.2 `ONECAT_REPO` knob in mainline Makefile
 - [x] 0.4 weekly drift-check CI, Actions enabled, fork default branch = `looped-qwen4`
-- [x] 0.3 verification build `1cat-onecat:v2.1.0-looped` (fork branch, hygiene+PTX audit passed; note: pass REFRESH=$(date +%s) when the branch moved) `1cat-onecat:v2.1.0-looped` from fork branch — in progress
+- [x] 0.3 verification build `1cat-onecat:v2.1.0-looped` — pipeline from fork works (hygiene + PTX audit passed; pass `REFRESH=$(date +%s)` when the branch moved)
+- [x] bonus: found and fixed an upstream main compile break (E0063 `immediate_tokens`, since #2248) — PR https://github.com/1CatAI/1CatRT/pull/2379
 - [ ] 1.1 `--loop-dir` + adapter loader
 - [ ] 1.2 `loop.rs` visit schedule + T=1 passthrough
 - [ ] 1.3/1.4 identity gates + unit test
