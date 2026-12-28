@@ -10,7 +10,8 @@
 #   make <model>-test         smoke request  /  <model>-logs / <model>-stop
 #
 # Models:  flash-next (Qwen3.8-Flash-Next) | muse (Muse Glimmer 1.5,
-#          vision in weights) | v2 (generic onecat) | gguf (llama.cpp, port 8001)
+#          vision in weights) | gguf (llama.cpp, port 8001)
+#          (generic onecat target v2-* is commented out below — uncomment to re-enable)
 #
 # Rollback to an older image — by tag only, no edits:
 #   make flash-next-run FLASH_IMAGE_TAG=v2.0.1   (muse: v2.0.1-vision)
@@ -62,13 +63,14 @@ MUSE_CONTAINER ?= 1cat-muse
 MUSE_PORT     ?= 8000
 MUSE_ARGS     ?=
 
-# generic target: run any model via onecat without editing the Makefile
-MODEL         ?= /models/$(FLASH_DIR)
-ID_MODEL      ?= $(FLASH_ID)
-V2_IMAGE_TAG  ?= $(V)
-V2_CONTAINER  ?= 1cat-onecat
-V2_PORT       ?= 8000
-V2_ARGS       ?=
+# --- generic target: run any model via onecat without editing the Makefile ---
+# (disabled for now — uncomment this block and the MODEL_TMPL v2 call below to re-enable)
+# MODEL         ?= /models/$(FLASH_DIR)
+# ID_MODEL      ?= $(FLASH_ID)
+# V2_IMAGE_TAG  ?= $(V)
+# V2_CONTAINER  ?= 1cat-onecat
+# V2_PORT       ?= 8000
+# V2_ARGS       ?=
 
 ifneq (,$(wildcard .env))
     include .env
@@ -92,11 +94,10 @@ SERVE_FLAGS := --tp $(TP_SIZE) \
 .PHONY: help build build-nocache doctor shell status stop-all \
 	flash-next-run flash-next-test flash-next-logs flash-next-stop \
 	muse-dl muse-run muse-test muse-logs muse-stop \
-	v2-run v2-test v2-logs v2-stop \
 	gguf-dl gguf-run gguf-test gguf-logs gguf-stop
 
 help: ## List targets
-	@echo "Models: make <name>-run | <name>-test | <name>-logs | <name>-stop   (name: flash-next, muse, v2, gguf)"
+	@echo "Models: make <name>-run | <name>-test | <name>-logs | <name>-stop   (name: flash-next, muse, gguf)"
 	@echo
 	@grep -hE '^[a-zA-Z0-9_.-]+:.*## ' $(MAKEFILE_LIST) \
 		| sed -E 's/^([^:]+):[[:space:]]*##[[:space:]]+/\1\t/' \
@@ -156,8 +157,8 @@ $(eval $(call MODEL_TMPL,muse,$(MUSE_CONTAINER),$(MUSE_PORT),$(IMAGE):$(MUSE_IMA
 	/models/$(MUSE_DIR),$(MUSE_ID),$(MUSE_DRAFT),,\
 	Muse Glimmer 1.5 (vision in weights),$(MUSE_ARGS)))
 
-$(eval $(call MODEL_TMPL,v2,$(V2_CONTAINER),$(V2_PORT),$(IMAGE):$(V2_IMAGE_TAG),\
-	$(MODEL),$(ID_MODEL),,--mtp-steps $(SPEC_TOKENS),generic onecat,$(V2_ARGS)))
+# $(eval $(call MODEL_TMPL,v2,$(V2_CONTAINER),$(V2_PORT),$(IMAGE):$(V2_IMAGE_TAG),\
+# 	$(MODEL),$(ID_MODEL),,--mtp-steps $(SPEC_TOKENS),generic onecat,$(V2_ARGS)))
 
 # --- Muse helper targets ---
 muse-dl: ## Download Muse Glimmer 1.5 NVFP4 + DFlash2 drafter into $(MODELS_DIR)
@@ -233,4 +234,4 @@ status: ## Status of all containers managed by this Makefile
 		--filter name=1cat- --filter name=qwen38-27b
 
 stop-all: ## Stop all containers managed by this Makefile
-	-docker rm -f $(FLASH_CONTAINER) $(MUSE_CONTAINER) $(V2_CONTAINER) $(GGUF_CONTAINER) 2>/dev/null || true
+	-docker rm -f $(FLASH_CONTAINER) $(MUSE_CONTAINER) $(GGUF_CONTAINER) 2>/dev/null || true

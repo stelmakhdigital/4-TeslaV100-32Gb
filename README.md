@@ -50,7 +50,6 @@ All models share one image; each has four targets:
 |---|---|---:|---|---|
 | `flash-next` | Qwen3.8-Flash-Next NVFP4 (125B-A6B MoE) | 8000 | DFlash2 (K≤5) by default | thinking enabled (`enable_thinking`) |
 | `muse` | Muse Glimmer 1.5 30B NVFP4 | 8000 | DFlash2 assistant (K=7) | vision comes from the QAT weights, no separate vision image needed |
-| `v2` | any model via onecat | 8000 | MTP (K=5) | `make v2-run MODEL=/models/... ID_MODEL=...` |
 | `gguf` | Qwen3.8-27B GGUF (llama.cpp) | 8001 | MTP draft | different image/stack; `make gguf-dl` fetches weights + mmproj + draft |
 
 Downloading Muse weights: `make muse-dl` (mirror `empiriolabsai`;
