@@ -30,7 +30,7 @@ docker run --rm --gpus all nvidia/cuda:12.8.0-runtime-ubuntu22.04 nvidia-smi
 
 ```bash
 cp .env.example .env      # fill in VLLM_API_KEY and HF_TOKEN
-make v2-build             # build 1cat-onecat:v2.1.0
+make build             # build 1cat-onecat:v2.1.0
 make flash-next-run       # Qwen3.8-Flash-Next on 4xV100, port 8000
 make flash-next-test      # smoke request
 make status               # container states
@@ -73,7 +73,7 @@ The full knob list lives in `.env.example` (`V`, `GPU`, `TP_SIZE`, `SPEC_TOKENS`
 
 ```bash
 make flash-next-run GPU=0,1 TP_SIZE=2          # one-off
-make v2-build SOURCE=main REFRESH=$(date +%s)  # build from fresh 1CatRT main
+make build SOURCE=main REFRESH=$(date +%s)  # build from fresh 1CatRT main
 ```
 
 Roll back to an older image by tag only, no edits:

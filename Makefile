@@ -5,7 +5,7 @@
 # (defaults to V; may be a branch/tag/commit).
 #
 #   make help                 list all targets
-#   make v2-build             build image $(IMAGE):$(V)
+#   make build             build image $(IMAGE):$(V)
 #   make <model>-run          start a model (detached)
 #   make <model>-test         smoke request  /  <model>-logs / <model>-stop
 #
@@ -27,7 +27,7 @@
 # --- Version and build ---
 V            ?= v2.1.0                  # current image tag (also the source tag)
 SOURCE       ?= $(V)                    # branch/tag/commit of 1CatRT
-REFRESH      ?= latest                  # make v2-build REFRESH=$$(date +%s) — re-clone source
+REFRESH      ?= latest                  # make build REFRESH=$$(date +%s) — re-clone source
 DOCKERFILE   ?= Dockerfile.1cat
 CONTEXT      ?= .
 IMAGE        ?= 1cat-onecat
@@ -89,7 +89,7 @@ SERVE_FLAGS := --tp $(TP_SIZE) \
 	--gpu-memory-util $(GPU_MEM_UTIL) \
 	--host 0.0.0.0 --port 8000
 
-.PHONY: help v2-build v2-build-nocache doctor shell status stop-all \
+.PHONY: help build build-nocache doctor shell status stop-all \
 	flash-next-run flash-next-test flash-next-logs flash-next-stop \
 	muse-dl muse-run muse-test muse-logs muse-stop \
 	v2-run v2-test v2-logs v2-stop \
@@ -105,14 +105,14 @@ help: ## List targets
 # ============================================================
 # Build (one image for all models)
 # ============================================================
-v2-build: ## Build $(IMAGE):$(V) (source = SOURCE)
+build: ## Build $(IMAGE):$(V) (source = SOURCE)
 	docker build -f $(DOCKERFILE) \
 		--build-arg TAG=$(V) \
 		--build-arg ONECAT_BRANCH=$(SOURCE) \
 		--build-arg ONECAT_REFRESH=$(REFRESH) \
 		-t $(IMAGE):$(V) $(CONTEXT)
 
-v2-build-nocache: ## Same, without layer cache
+build-nocache: ## Same, without layer cache
 	docker build --no-cache -f $(DOCKERFILE) \
 		--build-arg TAG=$(V) \
 		--build-arg ONECAT_BRANCH=$(SOURCE) \

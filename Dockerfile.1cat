@@ -9,7 +9,7 @@ ARG TAG=v2-latest
 # V2 has no release tags yet — defaults to main (bleeding edge; pin a tag after the V2 release)
 ARG ONECAT_BRANCH=main
 ARG ONECAT_REPO=https://github.com/1CatAI/1CatRT.git
-# make v2-build REFRESH=$(date +%s) — re-clone main (actually invalidates the clone layer)
+# make build REFRESH=$(date +%s) — re-clone main (actually invalidates the clone layer)
 ARG ONECAT_REFRESH=latest
 
 # ---------------------------------------------------------------------------
