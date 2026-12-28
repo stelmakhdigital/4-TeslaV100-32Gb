@@ -98,3 +98,10 @@ Dockerfile.1cat   V2-образ: AOT sm_70 + Rust onecat, hygiene-гейты с�
   порта. На работу не влияет; лечится захардкодить 8000 в `Dockerfile.1cat`.
 - Старт с холодным экспертным кэшем первые минуты медленнее — прогревается
   на трафике (это же касается первого бенчмарка после рестарта).
+
+## Видео
+
+Подробный рассказ о сборке моего AI-сервера:
+
+- https://www.youtube.com/watch?v=npJOnXrIjVk
+- https://www.youtube.com/watch?v=PCodiquNJuI
