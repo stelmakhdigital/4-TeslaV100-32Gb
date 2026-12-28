@@ -27,40 +27,21 @@ docker run --rm --gpus all nvidia/cuda:12.8.1-base-ubuntu24.04 nvidia-smi
 
 --------------------------
 
-
-# 1. Собрать образ (долго — компиляция CUDA-ядер)
+# Обычная сборка из main
 make build
 
-# 2. Проверить, что SM70-расширения на месте
-make check
+# Релиз 1.6.0 (TAG и ONECAT_BRANCH = v1.6.0)
+make release TAG=v1.6.0
 
-# 3. Запустить сервер
-make run MODEL=/models/Qwen3.8-27B-QUARTZ-NVFP4 TP_SIZE=4
+# Релиз без кэша
+make release-nocache TAG=v1.6.0
 
-# 4. Проверить API
-curl http://localhost:8000/v1/models
+# Сборка из произвольной ветки
+make build TAG=dev-latest ONECAT_BRANCH=feat/foo
 
-# 5. Смотреть логи
-make logs
+# Принудительно свежий git clone (сбить кэш)
+make release TAG=v1.6.0 REFRESH=$(date +%s)
 
-# 6. Остановить
-make stop
-
-
--------------------------
-
-
-## Переопределение параметров
-
-# Другой путь к моделям и другой порт
-make run MODELS_DIR=/data/models PORT=8080
-
-# Другая модель и TP
-make run MODEL=/models/Qwen3.8-Flash-Next-NVFP4 TP_SIZE=8 MAX_MODEL_LEN=131072
-
-# Передать произвольные аргументы vLLM
-make run EXTRA_ARGS="--enable-prefix-caching --max-num-seqs 8"
-
-# Собрать под другим тегом
-make build TAG=v1.0-dev
+# Проверка версии внутри образа
+docker run --rm 1cat-vllm:v1.6.0 python -c "import vllm; print(vllm.__version__)"
 

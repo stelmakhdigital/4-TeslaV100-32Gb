@@ -1,14 +1,26 @@
 # Базовый образ: Ubuntu 24.04 с CUDA 12.8 devel (нужен компилятор nvcc)
 FROM nvidia/cuda:12.8.1-devel-ubuntu24.04
 
+# --- Build args (объявляем до ENV, чтобы использовать в ENV) ---
+# TAG           — тег/версия образа (информативно, кладём в ENV)
+# ONECAT_BRANCH — ветка/тег git-репозитория 1Cat-vLLM
+# По умолчанию v1.6.1: в main репозиторий переписан на Rust V2 (нет Python-пакета vllm и requirements/),
+# этот Dockerfile собирается только по Python-ветке (теги v1.6.x).
+# ONECAT_REPO   — URL репозитория (можно переопределить под форк)
+ARG TAG=v1.6.1
+ARG ONECAT_BRANCH=v1.6.1
+ARG ONECAT_REPO=https://github.com/1CatAI/1Cat-vLLM.git
+
 ENV DEBIAN_FRONTEND=noninteractive \
     CUDA_HOME=/usr/local/cuda-12.8 \
     PATH=/opt/venv/bin:/usr/local/cuda-12.8/bin:$PATH \
     TORCH_CUDA_ARCH_LIST=7.0 \
     FLASH_ATTN_V100_CUDA_ARCH_LIST=7.0 \
-    MAX_JOBS=8 \
-    NVCC_THREADS=1 \
-    VLLM_TARGET_DEVICE=cuda
+    MAX_JOBS=32 \
+    NVCC_THREADS=4 \
+    VLLM_TARGET_DEVICE=cuda \
+    TAG=${TAG} \
+    ONECAT_BRANCH=${ONECAT_BRANCH}
 
 # Устанавливаем Python 3.12, инструменты сборки и рантайм-зависимости
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -32,13 +44,8 @@ RUN pip install --no-cache-dir \
     torchvision==0.25.0 \
     torchaudio==2.10.0
 
-# Клонируем репозиторий 1Cat-vLLM (ветка main)
-ARG ONECAT_REPO=https://github.com/1CatAI/1Cat-vLLM.git
-ARG ONECAT_BRANCH=main
-# ONECAT_REFRESH меняют, чтобы сбросить кэш этого слоя и переклонить main
-ARG ONECAT_REFRESH=latest
-RUN echo "clone ${ONECAT_BRANCH} (refresh=${ONECAT_REFRESH})" && \
-    git clone --depth 1 --branch ${ONECAT_BRANCH} ${ONECAT_REPO} /src
+# Клонируем репозиторий 1Cat-vLLM (ветка/тег из ONECAT_BRANCH)
+RUN git clone --depth 1 --branch "${ONECAT_BRANCH}" "${ONECAT_REPO}" /src
 
 WORKDIR /src
 
@@ -60,3 +67,4 @@ RUN pip install --no-cache-dir --no-build-isolation -e .
 # RUN python -c "import vllm; import flash_attn_v100; print('OK')"
 
 WORKDIR /workspace
+
