@@ -1,0 +1,110 @@
+# 1Cat V2 (Rust) — SM70 / Tesla V100, ноль Python / PyTorch / vLLM в рантайме.
+# Источник: ветка/тег/commit ONECAT_BRANCH репозитория 1CatRT (V2 живёт в main).
+# Сборка повторяет upstream docker/Dockerfile.v2, но с git clone внутри слоя.
+# ВНИМАНИЕ: Muse-Glimmer 1.5 есть только с снапшота 2.0.1 (commit 651a55f, ABI 20303);
+# в релизном теге v2.0.0 семейства muse_glimmer нет.
+
+# --- Параметры ---
+ARG TAG=v2-latest
+# V2 пока не имеет релизных тегов — по умолчанию main (bleeding edge, пиньте тегом после V2-релиза)
+ARG ONECAT_BRANCH=main
+ARG ONECAT_REPO=https://github.com/1CatAI/1CatRT.git
+# make v2-build REFRESH=$(date +%s) — переклонировать main (реально инвалидирует слой clone)
+ARG ONECAT_REFRESH=latest
+
+# ---------------------------------------------------------------------------
+# Stage 1: AOT SM70 CUDA 12.8 + Rust 2024 builder
+# ---------------------------------------------------------------------------
+FROM nvidia/cuda:12.8.0-devel-ubuntu22.04 AS builder
+
+# Повторно объявляем глобальные ARG (иначе внутри стадии они пустые)
+ARG ONECAT_BRANCH
+ARG ONECAT_REPO
+ARG ONECAT_REFRESH
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:/usr/local/cuda/bin:$PATH \
+    MAX_JOBS=28
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential cmake ninja-build curl ca-certificates git pkg-config \
+      libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Клонируем V2-дерево (слой инвалидируется REFRESH).
+# ONECAT_BRANCH принимает ветку, тег ИЛИ commit hash (GitHub отдаёт fetch по SHA).
+RUN git init -q /src && cd /src \
+    && git remote add origin "${ONECAT_REPO}" \
+    && git fetch -q --depth 1 origin "${ONECAT_BRANCH}" \
+    && git checkout -q FETCH_HEAD \
+    && echo "refresh=${ONECAT_REFRESH}"
+
+# Rust 1.95 toolchain из rust-toolchain.toml
+RUN RUST_CHANNEL="$(awk -F'"' '/channel/{print $2; exit}' /src/rust-toolchain.toml)" \
+    && curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain "${RUST_CHANNEL:-1.95.0}" --profile minimal
+
+WORKDIR /src
+
+# 1. Гигиена исходников (0 Torch/Python в рантайме, 0 unsafe в hot-path)
+RUN bash tools/v2/check_v2_hygiene.sh --check-source /src
+
+# 2. AOT sm_70 lib1cat_sm70.so + проверка C ABI и ELF
+RUN cmake -S csrc/sm70 -B /build/cpp -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CUDA_ARCHITECTURES=70 \
+    && cmake --build /build/cpp -j"$(nproc)" \
+    && ctest --test-dir /build/cpp -R test_abi_layout --output-on-failure \
+    && bash tools/v2/check_v2_hygiene.sh --check-elf /build/cpp
+
+# 3. Чисто-Rust бинарь `onecat` + PTX/SASS-аудит (lmem == 0B)
+ENV ONECAT_SM70_LIB_DIR=/build/cpp \
+    CARGO_TARGET_DIR=/build/cargo-target
+# Кэш cargo-зависимостей между сборками
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/cargo-target \
+    cargo build --manifest-path crates/Cargo.toml --release --locked \
+    && cp /build/cargo-target/release/onecat /build/onecat \
+    && bash tools/v2/check_v2_hygiene.sh --check-elf /build/cargo-target/release \
+    && LD_LIBRARY_PATH=/build/cpp /build/cargo-target/release/onecat audit-ptx /build/cpp/lib1cat_sm70.so --strict
+
+# ---------------------------------------------------------------------------
+# Stage 2: минимальный runtime (CUDA 12.8, ноль Python, ноль libtorch)
+# ---------------------------------------------------------------------------
+FROM nvidia/cuda:12.8.0-runtime-ubuntu22.04 AS runtime
+
+LABEL org.opencontainers.image.title="1Cat V2 (SM70, Rust)" \
+      org.opencontainers.image.description="Pure-Rust + AOT SM70 CUDA 12.8 inference engine for Tesla V100"
+
+ARG ONECAT_UID=1000
+ARG ONECAT_GID=1000
+ENV DEBIAN_FRONTEND=noninteractive
+
+# cuBLAS уже в базовом cuda-runtime и держится apt на своей версии (hold);
+# поместить его в install = «Held packages were changed» (апстрим-фикс #1910).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid "${ONECAT_GID}" onecat \
+    && useradd --uid "${ONECAT_UID}" --gid onecat --create-home --shell /usr/sbin/nologin onecat \
+    && install -d -m 0775 -o onecat -g onecat /var/cache/onecat /var/cache/onecat/packs
+
+COPY --from=builder /build/cpp/lib1cat_sm70.so /usr/local/lib/lib1cat_sm70.so
+COPY --from=builder /build/onecat /usr/local/bin/onecat
+COPY --from=builder /src/LICENSE /src/NOTICE /usr/local/share/licenses/onecat/
+RUN ldconfig
+
+ENV LD_LIBRARY_PATH=/usr/local/lib:${LD_LIBRARY_PATH} \
+    ONECAT_BACKEND_LIB_DIR=/usr/local/lib \
+    ONECAT_CACHE_DIR=/var/cache/onecat/packs
+
+VOLUME ["/models", "/var/cache/onecat"]
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:[скрыто:url-password] >/dev/null || exit 1
+
+USER onecat:onecat
+ENTRYPOINT ["onecat"]
+CMD ["doctor"]

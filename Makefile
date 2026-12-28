@@ -28,7 +28,7 @@
 V            ?= v2.1.0                  # актуальный тег образа (он же тег источника)
 SOURCE       ?= $(V)                    # ветка/тег/commit 1CatRT
 REFRESH      ?= latest                  # make v2-build REFRESH=$$(date +%s) — переклонировать
-DOCKERFILE   ?= Dockerfile.1cat-v2
+DOCKERFILE   ?= Dockerfile.1cat
 CONTEXT      ?= .
 IMAGE        ?= 1cat-onecat
 
