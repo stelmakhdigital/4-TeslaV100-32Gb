@@ -28,6 +28,7 @@
 # --- Version and build ---
 V            ?= v2.1.0                  # current image tag (also the source tag)
 SOURCE       ?= $(V)                    # branch/tag/commit of 1CatRT
+ONECAT_REPO  ?= https://github.com/1CatAI/1CatRT.git   # source repo; set to your fork for patched builds
 REFRESH      ?= latest                  # make build REFRESH=$$(date +%s) — re-clone source
 DOCKERFILE   ?= Dockerfile.1cat
 CONTEXT      ?= .
@@ -109,6 +110,7 @@ help: ## List targets
 build: ## Build $(IMAGE):$(V) (source = SOURCE)
 	docker build -f $(DOCKERFILE) \
 		--build-arg TAG=$(V) \
+		--build-arg ONECAT_REPO=$(ONECAT_REPO) \
 		--build-arg ONECAT_BRANCH=$(SOURCE) \
 		--build-arg ONECAT_REFRESH=$(REFRESH) \
 		-t $(IMAGE):$(V) $(CONTEXT)
@@ -116,6 +118,7 @@ build: ## Build $(IMAGE):$(V) (source = SOURCE)
 build-nocache: ## Same, without layer cache
 	docker build --no-cache -f $(DOCKERFILE) \
 		--build-arg TAG=$(V) \
+		--build-arg ONECAT_REPO=$(ONECAT_REPO) \
 		--build-arg ONECAT_BRANCH=$(SOURCE) \
 		--build-arg ONECAT_REFRESH=$(REFRESH) \
 		-t $(IMAGE):$(V) $(CONTEXT)
