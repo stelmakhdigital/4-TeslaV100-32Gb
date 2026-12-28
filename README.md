@@ -1,4 +1,12 @@
-## Установите NVIDIA Container Toolkit
+# 1Cat V2 на Tesla V100 (SM70)
+
+Единый Docker-стек для локального инференса: движок **onecat** (чистый Rust +
+AOT CUDA sm_70, без Python/PyTorch в рантайме). Сборка — `Dockerfile.1cat`,
+управление — один `Makefile` с унифицированными целями.
+
+Актуальная версия одна на всё: `V=v2.1.0` (тег образа и источника `1CatRT`).
+
+## Требования: NVIDIA Container Toolkit
 
 ```bash
 # Добавить репозиторий NVIDIA
@@ -9,39 +17,84 @@ curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-contai
 
 sudo apt-get update
 sudo apt-get install -y nvidia-container-toolkit
-```
 
-## Настройте Docker для использования NVIDIA runtime
-
-```bash
+# Docker на NVIDIA runtime
 sudo nvidia-ctk runtime configure --runtime=docker --set-as-default
 sudo systemctl restart docker
+
+# Проверка: GPU видны в контейнере
+docker run --rm --gpus all nvidia/cuda:12.8.0-runtime-ubuntu22.04 nvidia-smi
 ```
 
-## Проверьте, что GPU теперь видны внутри контейнера
+## Быстрый старт
 
 ```bash
-docker run --rm --gpus all nvidia/cuda:12.8.1-base-ubuntu24.04 nvidia-smi
+cp .env.example .env      # вписать VLLM_API_KEY и HF_TOKEN
+make v2-build             # собрать 1cat-onecat:v2.1.0
+make flash-next-run       # Qwen3.8-Flash-Next на 4xV100, порт 8000
+make flash-next-test      # smoke-запрос
+make status               # состояние контейнеров
 ```
 
+Первый запуск модели упаковывает веса в `.1cw`-кэш (`$(PACKS_DIR)`,
+по умолчанию `~/.cache/1cat-packs`) — минуты/часы в зависимости от модели;
+дальнейшие старты — десятки секунд. В кэше нужно место ~ размер весов.
 
---------------------------
+## Модели
 
-# Обычная сборка из main
-make build
+Все модели — одним образом, у каждой четыре цели:
+`make <name>-run` / `-test` / `-logs` / `-stop`.
 
-# Релиз 1.6.0 (TAG и ONECAT_BRANCH = v1.6.0)
-make release TAG=v1.6.0
+| name | модель | порт | драфтер | примечание |
+|---|---|---:|---|---|
+| `flash-next` | Qwen3.8-Flash-Next NVFP4 (125B-A6B MoE) | 8000 | DFlash2 (K≤5) по умолчанию | мышление включено (`enable_thinking`) |
+| `muse` | Muse Glimmer 1.5 30B NVFP4 | 8000 | DFlash2 assistant (K=7) | vision из QAT-весов, отдельный vision-образ не нужен |
+| `v2` | любая модель onecat'ом | 8000 | MTP (K=5) | `make v2-run MODEL=/models/... ID_MODEL=...` |
+| `gguf` | Qwen3.8-27B GGUF (llama.cpp) | 8001 | MTP draft | другой образ/стек; `make gguf-dl` качает веса+mmproj+draft |
 
-# Релиз без кэша
-make release-nocache TAG=v1.6.0
+Скачивание весов Muse: `make muse-dl` (зеркало `empiriolabsai`;
+`MUSE_OWNER=meta-models` — официальный источник, 403 в неподдерживаемых регионах).
 
-# Сборка из произвольной ветки
-make build TAG=dev-latest ONECAT_BRANCH=feat/foo
+## Диагностика
 
-# Принудительно свежий git clone (сбить кэш)
-make release TAG=v1.6.0 REFRESH=$(date +%s)
+```bash
+make doctor      # GPU, SM-клоки, ECC, NVLink, C ABI
+make status      # все контейнеры этого Makefile
+make shell       # bash внутри образа (отладка)
+make stop-all    # погасить всё
+```
 
-# Проверка версии внутри образа
-docker run --rm 1cat-vllm:v1.6.0 python -c "import vllm; print(vllm.__version__)"
+## Переопределение параметров
 
+Порядок приоритетов: аргумент командной строки > `.env` > дефолт Makefile.
+Полный список knobs — в `.env.example` (`V`, `GPU`, `TP_SIZE`, `SPEC_TOKENS`,
+`KV_CODEC`, `MAX_MODEL_LEN`, ...). Примеры:
+
+```bash
+make flash-next-run GPU=0,1 TP_SIZE=2          # разово
+make v2-build SOURCE=main REFRESH=$(date +%s)  # собрать со свежего main 1CatRT
+```
+
+Откат на старый образ — только тегом, без правок:
+
+```bash
+make flash-next-run FLASH_IMAGE_TAG=v2.0.1
+make muse-run       MUSE_IMAGE_TAG=v2.0.1-vision
+```
+
+## Структура
+
+```
+Makefile          единые цели (помощь: make help)
+Dockerfile.1cat   V2-образ: AOT sm_70 + Rust onecat, hygiene-гейты сборки
+.env              секреты + твои overrides (в .gitignore)
+.env.example      шаблон (коммитится)
+```
+
+## Известные мелочи
+
+- `docker ps` показывает `(unhealthy)` у контейнеров, хотя `/health` отвечает
+  `200`: в `HEALTHCHECK` образа URL собирается с неразрешённой переменной
+  порта. На работу не влияет; лечится захардкодить 8000 в `Dockerfile.1cat`.
+- Старт с холодным экспертным кэшем первые минуты медленнее — прогревается
+  на трафике (это же касается первого бенчмарка после рестарта).

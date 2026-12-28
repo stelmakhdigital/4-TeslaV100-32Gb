@@ -13,7 +13,7 @@
 #          vision из весов) | v2 (generic onecat) | gguf (llama.cpp, порт 8001)
 #
 # Откат на старый образ — только тегом, без правок:
-#   make flash-next-run FLASH_TAG=v2.0.1   (muse: v2.0.1-vision)
+#   make flash-next-run FLASH_IMAGE_TAG=v2.0.1   (muse: v2.0.1-vision)
 #
 # Примечания:
 #  - DFlash2 подключается у flash-next и muse по умолчанию (--dflash2-dir).
